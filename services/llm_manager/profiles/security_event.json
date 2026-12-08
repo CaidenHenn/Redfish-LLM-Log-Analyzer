@@ -1,0 +1,22 @@
+{
+  "id": "security_event",
+  "label": "Security events",
+  "description": "Security telemetry, suspicious behavior, and cautious containment guidance.",
+  "system_one": {
+    "event_fields": ["timestamp", "source", "actor", "action", "target", "outcome", "severity", "message", "indicators"],
+    "context_fields": ["timestamp", "source", "actor", "action", "target", "outcome", "severity", "message"],
+    "question": "Does the current security event indicate suspicious or harmful activity that deserves investigation? Judge only from the event, detector signals, and context."
+  },
+  "reasoning": {
+    "system_prompt": "You are a cautious security operations incident analyst.",
+    "task": "Assess the suspicious event, explain the evidence, and suggest proportionate investigation or containment actions.",
+    "rules": [
+      "Use only supplied evidence and identify uncertainty.",
+      "Do not attribute intent or identity without direct evidence.",
+      "Prefer reversible investigation and containment steps.",
+      "Set actionable true only when evidence supports a concrete defensive action."
+    ],
+    "event_fields": ["timestamp", "source", "actor", "action", "target", "outcome", "severity", "message", "indicators"],
+    "context_fields": ["timestamp", "source", "actor", "action", "target", "outcome", "severity", "message", "indicators"]
+  }
+}

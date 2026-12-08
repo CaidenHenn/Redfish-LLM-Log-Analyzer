@@ -1,0 +1,22 @@
+{
+  "id": "redfish",
+  "label": "Redfish infrastructure",
+  "description": "Server-management events, hardware health, and safe operator remediation.",
+  "system_one": {
+    "event_fields": ["severity", "sensor_type", "message_id", "message"],
+    "context_fields": ["severity", "sensor_type", "message_id", "message", "created"],
+    "question": "Does the current Redfish event represent an operational anomaly that deserves investigation? Judge only from the event, detector, and context."
+  },
+  "reasoning": {
+    "system_prompt": "You are a cautious Redfish hardware incident analyst.",
+    "task": "Explain this server-management anomaly and suggest safe operator actions.",
+    "rules": [
+      "Use only evidence in the event and context.",
+      "Do not claim a cause is certain.",
+      "Set actionable true only when the evidence indicates an operator should take a concrete remediation step; normal initialization, informational events, and no-fault conclusions are not actionable.",
+      "If your conclusion says there is no evidence of a malfunction, anomaly, or failure, you MUST return actionable=false, even if you suggest routine monitoring or verification."
+    ],
+    "event_fields": ["device_id", "device_name", "created", "severity", "sensor_type", "message_id", "message"],
+    "context_fields": ["device_id", "device_name", "device_address", "manufacturer", "model", "redfish_id", "created", "severity", "name", "message", "message_id", "entry_type", "entry_code", "sensor_type", "odata_id", "raw_json"]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "type": "application",
+  "id": "orders-api",
+  "name": "Orders API",
+  "field_map": {
+    "id": "event_id",
+    "timestamp": "occurred_at",
+    "severity": "level",
+    "message": "message",
+    "category": "component",
+    "event_type": "event_type"
+  },
+  "sources": [
+    {
+      "id": "service-log",
+      "type": "file",
+      "path": "/application-sources/orders.jsonl",
+      "format": "jsonl",
+      "max_records": 1000
+    },
+    {
+      "id": "events-api",
+      "type": "http",
+      "url": "http://orders-api:8080/events",
+      "records_path": "events",
+      "headers_env": "ORDERS_API_HEADERS",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "audit-table",
+      "type": "database",
+      "driver": "sqlite",
+      "path": "/application-sources/orders.db",
+      "table": "audit_events",
+      "order_column": "id",
+      "max_records": 1000
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+services:
+  redfish-mock:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.redfish
+    container_name: redfish-mock
+    environment:
+      REDFISH_USERNAME: ${SIMULATOR_REDFISH_USERNAME:-simulator}
+      REDFISH_PASSWORD: ${SIMULATOR_REDFISH_PASSWORD:-}
+      REDFISH_REQUIRE_AUTH: "false"
+      REDFISH_PAGE_SIZE: "3"
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7.0
+    container_name: redfish-graylog-mongodb
+    volumes:
+      - mongodb-data:/data/db
+      - mongodb-config:/data/configdb
+    ports:
+      - "27017:27017"
+    restart: unless-stopped
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.4
+    container_name: redfish-graylog-opensearch
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      action.auto_create_index: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  graylog:
+    image: graylog/graylog:7.2
+    container_name: redfish-graylog
+    environment:
+      GRAYLOG_NODE_ID_FILE: /usr/share/graylog/data/config/node-id
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:?Set GRAYLOG_PASSWORD_SECRET in .env}
+      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2:?Set GRAYLOG_ROOT_PASSWORD_SHA2 in .env}
+      GRAYLOG_HTTP_BIND_ADDRESS: 0.0.0.0:9000
+      GRAYLOG_HTTP_EXTERNAL_URI: http://127.0.0.1:9001/
+      GRAYLOG_MONGODB_URI: mongodb://mongodb:27017/graylog
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+    depends_on:
+      mongodb:
+        condition: service_started
+      opensearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9001:9000"
+      - "127.0.0.1:12201:12201"
+    volumes:
+      - graylog-data:/usr/share/graylog/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/api/system/lbstatus >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+
+  graylog-setup:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.graylog-setup
+    container_name: redfish-graylog-setup
+    environment:
+      GRAYLOG_API_URL: http://graylog:9000/api/
+      GRAYLOG_USERNAME: ${GRAYLOG_USERNAME:-admin}
+      GRAYLOG_PASSWORD: ${GRAYLOG_PASSWORD:?Set GRAYLOG_PASSWORD in .env}
+    depends_on:
+      graylog:
+        condition: service_healthy
+    restart: "no"
+
+  log-forwarder:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.forwarder
+    container_name: redfish-log-forwarder
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDFISH_DEVICES_FILE: /config/devices.json
+      SIMULATOR_REDFISH_USERNAME: ${SIMULATOR_REDFISH_USERNAME:-simulator}
+      SIMULATOR_REDFISH_PASSWORD: ${SIMULATOR_REDFISH_PASSWORD:-}
+      EXTERNAL_REDFISH_USERNAME: ${EXTERNAL_REDFISH_USERNAME:-}
+      EXTERNAL_REDFISH_PASSWORD: ${EXTERNAL_REDFISH_PASSWORD:-}
+      GRAYLOG_GELF_URL: http://graylog:12201/gelf
+      FORWARDER_STATE_PATH: /data/forwarder.db
+      POLL_INTERVAL_SECONDS: "10"
+      TELEMETRY_INTERVAL_SECONDS: "60"
+      FORWARDER_CONTROL_PORT: "8092"
+      APPLICATION_MAX_MESSAGE_CHARS: "4096"
+      APPLICATION_MAX_RAW_CHARS: "20000"
+    volumes:
+      - forwarder-state:/data
+      - ./config:/config:ro
+      - ./config/certs:/certs:ro
+      - ./config/application-sources:/application-sources:ro
+    ports:
+      - "127.0.0.1:8096:8092"
+    depends_on:
+      graylog-setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  llm-manager:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.llm-manager
+    container_name: redfish-llm-manager
+    environment:
+      LLM_MANAGER_STATE_PATH: /data/llm-manager.db
+      OLLAMA_URL: http://host.docker.internal:11434
+      ANALYZER_URL: http://analyzer:8091
+      OLLAMA_FAST_MODEL: d3:4b
+      OLLAMA_REASONING_MODEL: qwen3.5:9b-q4_K_M
+      LLM_PROMPT_PROFILE: redfish
+      OLLAMA_TIMEOUT_SECONDS: "180"
+      SYSTEM_ONE_DEBUG: "true"
+      SYSTEM_ONE_CONTEXT_SIZE: "5"
+      SYSTEM_ONE_MAX_STATE_CHARS: "16000"
+      SYSTEM_ONE_EVENT_BUDGET_CHARS: "8000"
+      SYSTEM_ONE_CONTEXT_BUDGET_CHARS: "6000"
+      SYSTEM_ONE_MESSAGE_MAX_CHARS: "2048"
+      SYSTEM_ONE_DETAILS_MAX_CHARS: "4096"
+      SYSTEM_ONE_CONTEXT_MESSAGE_MAX_CHARS: "768"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - llm-manager-state:/data
+    ports:
+      - "127.0.0.1:8090:8090"
+    restart: unless-stopped
+
+  analyzer:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.analyzer
+    container_name: redfish-analyzer
+    environment:
+      GRAYLOG_API_URL: http://graylog:9000/api/
+      GRAYLOG_GELF_URL: http://graylog:12201/gelf
+      GRAYLOG_USERNAME: ${GRAYLOG_USERNAME:-admin}
+      GRAYLOG_PASSWORD: ${GRAYLOG_PASSWORD:?Set GRAYLOG_PASSWORD in .env}
+      GRAYLOG_SEARCH_TIMERANGE: last 30 days
+      ANALYZER_STATE_PATH: /data/analyzer.db
+      ANALYZER_CONTROL_PORT: "8091"
+      ANALYSIS_POLL_INTERVAL_SECONDS: "5"
+      ANALYSIS_BATCH_SIZE: "500"
+      CONTEXT_SIZE: "20"
+      CONTEXT_WINDOW_SECONDS: "900"
+      REPEAT_THRESHOLD: "3"
+      GROUP_THRESHOLD: "4"
+      SCORING_DEBUG: "false"
+      SYSTEM_ONE_ENABLED: "true"
+      SYSTEM_ONE_DEBUG: "true"
+      SYSTEM_ONE_TIMEOUT_SECONDS: "180"
+      SYSTEM_ONE_CONCURRENCY: "2"
+      SYSTEM_ONE_REASONING_THRESHOLD: "0.50"
+      SYSTEM_ONE_MIN_CONFIDENCE: "0.65"
+      SYSTEM_ONE_FORCE_REASONING_SCORE: "0.85"
+      LLM_MANAGER_URL: http://llm-manager:8090
+    volumes:
+      - analyzer-state:/data
+    ports:
+      - "127.0.0.1:8091:8091"
+    depends_on:
+      graylog-setup:
+        condition: service_completed_successfully
+      llm-manager:
+        condition: service_healthy
+    restart: unless-stopped
+
+  analysis-dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+    container_name: redfish-analysis-dashboard
+    environment:
+      GRAYLOG_API_URL: http://graylog:9000/api/
+      GRAYLOG_USERNAME: ${GRAYLOG_USERNAME:-admin}
+      GRAYLOG_PASSWORD: ${GRAYLOG_PASSWORD:?Set GRAYLOG_PASSWORD in .env}
+      DASHBOARD_SEARCH_TIMERANGE: last 30 days
+      LLM_MANAGER_URL: http://llm-manager:8090
+      ANALYZER_URL: http://analyzer:8091
+      FORWARDER_URL: http://log-forwarder:8092
+      SOURCES_CONFIG_FILE: /config/devices.json
+    command:
+      - uvicorn
+      - services.dashboard.api:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --reload
+    volumes:
+      - ./services/dashboard/server.py:/app/services/dashboard/server.py
+      - ./config:/config
+    depends_on:
+      graylog-setup:
+        condition: service_completed_successfully
+      llm-manager:
+        condition: service_healthy
+      analyzer:
+        condition: service_started
+    restart: unless-stopped
+
+  dashboard-frontend:
+    image: node:24-alpine
+    container_name: redfish-analysis-dashboard-frontend
+    working_dir: /app
+    environment:
+      DASHBOARD_API_URL: http://analysis-dashboard:8080
+    command:
+      - sh
+      - -c
+      - npm install --no-audit --no-fund && npm run dev
+    volumes:
+      - ./services/dashboard/frontend:/app
+      - dashboard-frontend-node-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:8080:5173"
+    depends_on:
+      analysis-dashboard:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mongodb-data:
+  mongodb-config:
+  opensearch-data:
+  graylog-data:
+  forwarder-state:
+  analyzer-state:
+  llm-manager-state:
+  dashboard-frontend-node-modules:

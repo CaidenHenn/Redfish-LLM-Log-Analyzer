@@ -1,0 +1,13 @@
+FROM python:3.13-alpine
+
+WORKDIR /app
+COPY services/llm_manager/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY services/__init__.py /app/services/__init__.py
+COPY services/llm_manager /app/services/llm_manager
+
+EXPOSE 8090
+HEALTHCHECK --interval=10s --timeout=3s --start-period=2s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8090/health || exit 1
+
+CMD ["uvicorn", "services.llm_manager.api:app", "--host", "0.0.0.0", "--port", "8090"]

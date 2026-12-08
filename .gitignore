@@ -1,0 +1,6 @@
+.env
+config/certs/*
+!config/certs/.gitkeep
+services/dashboard/frontend/node_modules/
+services/dashboard/frontend/dist/
+node_modules/

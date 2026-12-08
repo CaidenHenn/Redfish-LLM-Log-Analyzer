@@ -1,0 +1,15 @@
+.appShell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+  width: 100%;
+  min-height: 100vh;
+  padding: 2rem;
+  place-items: stretch;
+}
+
+@media (max-width: 40rem) {
+  .appShell {
+    padding: 1rem;
+  }
+}

@@ -1,0 +1,49 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(19rem, 25rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.listPanel,
+.detailPanel {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-panel);
+}
+
+.listHeader {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.7rem 0.8rem;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.listContent {
+  max-height: calc(100vh - 20rem);
+  overflow: auto;
+}
+
+.listFooter {
+  border-top: 1px solid var(--color-border);
+  padding: 0.65rem;
+}
+
+.detailPanel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem;
+}
+
+@media (max-width: 950px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .listContent {
+    max-height: 25rem;
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "devices": [
+    {
+      "type": "redfish",
+      "id": "example-redfish-device",
+      "name": "Example Redfish Device",
+      "service_root_url": "https://redfish.example.com/redfish/v1",
+      "log_sources": [
+        "/redfish/v1/Systems/SYSTEM_ID/LogServices/EventLog/Entries"
+      ],
+      "telemetry_sources": [
+        {
+          "type": "thermal",
+          "path": "/redfish/v1/Chassis/1/Thermal"
+        },
+        {
+          "type": "power",
+          "path": "/redfish/v1/Chassis/1/Power"
+        }
+      ],
+      "username_env": "EXTERNAL_REDFISH_USERNAME",
+      "password_env": "EXTERNAL_REDFISH_PASSWORD",
+      "verify_tls": true,
+      "history_mode": "since",
+      "history_since": "2009-11-02"
+    }
+  ]
+}

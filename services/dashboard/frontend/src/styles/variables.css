@@ -1,0 +1,10 @@
+:root {
+  /* Compatibility aliases for older dashboard CSS. Their values now come
+     from Astryx, so every tab follows the active Astryx theme. */
+  --color-background: var(--color-background-body);
+  --color-panel: var(--color-background-card);
+  --color-card: var(--color-background-muted);
+  --color-border-accent: var(--color-border-emphasized);
+  --color-text: var(--color-text-primary);
+  --color-muted: var(--color-text-secondary);
+}

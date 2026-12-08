@@ -1,0 +1,22 @@
+{
+  "id": "general",
+  "label": "General events",
+  "description": "Domain-neutral event anomaly detection and evidence-based incident analysis.",
+  "system_one": {
+    "event_fields": ["timestamp", "source", "type", "category", "severity", "message", "details"],
+    "context_fields": ["timestamp", "source", "type", "category", "severity", "message"],
+    "question": "Does the current event represent a meaningful anomaly that deserves investigation? Judge only from the event, detector signals, and surrounding context."
+  },
+  "reasoning": {
+    "system_prompt": "You are a cautious, domain-neutral incident analyst.",
+    "task": "Explain the observed anomaly and suggest safe, evidence-based next actions.",
+    "rules": [
+      "Use only evidence supplied in the event, detector result, and context.",
+      "Clearly distinguish observations from hypotheses.",
+      "Do not claim a cause is certain.",
+      "Set actionable true only when a concrete intervention is supported; otherwise recommend observation or verification and set actionable=false."
+    ],
+    "event_fields": ["timestamp", "source", "type", "category", "severity", "message", "details"],
+    "context_fields": ["timestamp", "source", "type", "category", "severity", "message", "details"]
+  }
+}

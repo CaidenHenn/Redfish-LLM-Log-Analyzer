@@ -1,0 +1,22 @@
+{
+  "id": "application",
+  "label": "Application logs",
+  "description": "Application errors, behavior changes, and evidence-based operational analysis.",
+  "system_one": {
+    "event_fields": ["created", "source", "category", "severity", "message", "details"],
+    "context_fields": ["created", "source", "category", "severity", "message"],
+    "question": "Does this application event represent a meaningful operational anomaly that deserves investigation? Judge only from the event, detector signals, and nearby application context."
+  },
+  "reasoning": {
+    "system_prompt": "You are a cautious application reliability incident analyst.",
+    "task": "Explain the observed application anomaly and suggest safe, evidence-based diagnostic or remediation steps.",
+    "rules": [
+      "Use only evidence supplied in the event, detector result, and context.",
+      "Clearly distinguish observations from hypotheses.",
+      "Do not invent stack traces, requests, dependencies, or deployment details.",
+      "Set actionable true only when a concrete intervention is supported; otherwise recommend verification and set actionable=false."
+    ],
+    "event_fields": ["device_id", "device_name", "created", "source", "category", "severity", "message", "details"],
+    "context_fields": ["device_id", "created", "source", "category", "severity", "message", "details"]
+  }
+}
