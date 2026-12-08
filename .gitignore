@@ -1,4 +1,6 @@
 .env
+__pycache__/
+*.py[cod]
 config/certs/*
 !config/certs/.gitkeep
 services/dashboard/frontend/node_modules/
