@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="readme-images/LLMAnalyzer.gif" alt="LLM Analyzer processing Redfish events from ingestion through analysis" width="100%">
+  <img src="readme-images/llm-analyzer.gif" alt="LLM Analyzer processing Redfish events from ingestion through analysis" width="100%">
 </p>
 
 # Redfish LLM Log Analyzer
