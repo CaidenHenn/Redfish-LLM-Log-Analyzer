@@ -1,4 +1,5 @@
 import json
+import random
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -53,6 +54,30 @@ class RedfishHttpTests(unittest.TestCase):
         _, _, item = self.request(f"{app.MANAGER_ENTRIES_PATH}/2")
         self.assertEqual(item["Id"], "2")
         self.assertEqual(item["@odata.id"], f"{app.MANAGER_ENTRIES_PATH}/2")
+
+    def test_profile_identity_and_live_telemetry_resources(self):
+        _, _, system = self.request(app.SYSTEM_PATH)
+        self.assertEqual(system["Manufacturer"], app.PROFILE["manufacturer"])
+        self.assertEqual(system["Model"], app.PROFILE["model"])
+
+        _, _, thermal = self.request(app.THERMAL_PATH)
+        self.assertTrue(thermal["Temperatures"])
+        self.assertIn("ReadingCelsius", thermal["Temperatures"][0])
+
+        _, _, power = self.request(app.POWER_PATH)
+        self.assertTrue(power["PowerControl"])
+        self.assertIn("PowerConsumedWatts", power["PowerControl"][0])
+
+    def test_generator_appends_fresh_profile_event(self):
+        before = len(app.entry_snapshot(app.SYSTEM_ENTRIES_PATH))
+        entry = app.generate_event(random.Random(7))
+        after = len(app.entry_snapshot(app.SYSTEM_ENTRIES_PATH))
+
+        self.assertEqual(after, before + 1)
+        self.assertEqual(entry["Id"], "7")
+        self.assertIn(entry["Severity"], {"OK", "Warning", "Critical"})
+        self.assertEqual(entry["Oem"]["Simulator"]["Profile"], app.PROFILE_NAME)
+        self.assertTrue(entry["Created"].endswith("Z"))
 
     def test_inject_clear_and_reset(self):
         status, headers, item = self.request(

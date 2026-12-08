@@ -1,13 +1,13 @@
 # Redfish simulator, Graylog, and Ollama analysis
 
-This project simulates a Redfish event log, forwards new events to Graylog,
+This project runs three continuously changing Redfish device simulators, forwards new events to Graylog,
 detects patterns and anomalies in a standalone scoring module, and writes explanations from the
 Ollama service running on the host computer back to Graylog. The Python
 Most Python services use only the standard library; the LLM manager uses
 FastAPI and Uvicorn for its HTTP API.
 
 ```text
-services/redfish/app.py or multiple real BMCs (Redfish)
+3 x services/redfish/app.py or real BMCs (Redfish)
     -> services/forwarder/forwarder.py (multi-device polling + GELF HTTP)
     -> Graylog: pipeline=redfish_raw
     -> services/analyzer/analyzer.py (search + context + orchestration)
@@ -54,7 +54,9 @@ docker compose logs -f graylog-setup log-forwarder analyzer
 
 Services:
 
-- Redfish: `http://127.0.0.1:8000`
+- Dell PowerEdge R760 simulator: `http://127.0.0.1:8000`
+- HPE ProLiant DL380 Gen11 simulator: `http://127.0.0.1:8001`
+- Lenovo ThinkSystem SR650 V3 simulator: `http://127.0.0.1:8002`
 - Analysis activity UI: `http://127.0.0.1:8080`
 - LLM manager status API: `http://127.0.0.1:8090/v1/status`
 - Graylog UI/API: `http://127.0.0.1:9001`
@@ -64,13 +66,46 @@ Services:
 
 `graylog-setup` creates the `Redfish GELF HTTP` input automatically.
 
+## Included continuous Redfish simulators
+
+The Compose stack starts three independent BMCs. Each has a distinct identity,
+firmware version, event vocabulary, thermal baseline, and power baseline. New
+events are created continuously with current UTC timestamps and realistic
+`MessageId`, severity, sensor, OEM raw-data, assertion/deassertion, and source
+fields. Event history wraps at 500 entries by default, like a bounded SEL.
+
+| Port | Profile | Typical simulated events |
+| --- | --- | --- |
+| 8000 | Dell PowerEdge R760 / iDRAC9 | PSU redundancy, ECC, disk, NIC, and lifecycle jobs |
+| 8001 | HPE ProLiant DL380 Gen11 / iLO 6 | fans, Smart Array, PCIe, ASR, and power |
+| 8002 | Lenovo ThinkSystem SR650 V3 / XClarity | CPU thermal, RAID, memory scrub, security, and NTP |
+
+All three expose system and manager log views plus live thermal and power
+resources. The included [`config/devices.json`](config/devices.json) is already
+wired to collect them. Control generation from `.env` if desired:
+
+```dotenv
+SIMULATOR_EVENT_INTERVAL_SECONDS=8
+SIMULATOR_EVENT_JITTER_SECONDS=3
+SIMULATOR_MAX_ENTRIES=500
+```
+
+The interval is per device, so the defaults produce about three new events
+every eight seconds across the stack. Verify generation with:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Start-Sleep 10
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
 ## Configure multiple Redfish devices
 
 [`config/devices.json`](config/devices.json) defines every BMC polled by the one forwarder
 process. Top-level entries with `"type": "redfish"` are handled by the Redfish
 forwarder; other source types can coexist in the same file for future adapters.
-Device IDs must be unique. Replace the included non-routable example with your
-own device details, keeping credentials in `.env`:
+Device IDs must be unique. Add or replace entries with real device details,
+keeping credentials in `.env`:
 
 ```json
 {
@@ -234,6 +269,8 @@ Discover the service and read entries:
 ```powershell
 curl.exe http://127.0.0.1:8000/redfish/v1
 curl.exe 'http://127.0.0.1:8000/redfish/v1/Systems/1/LogServices/EventLog/Entries?$top=2'
+curl.exe http://127.0.0.1:8001/redfish/v1/Chassis/1/Thermal
+curl.exe http://127.0.0.1:8002/redfish/v1/Chassis/1/Power
 ```
 
 Inject a critical event:

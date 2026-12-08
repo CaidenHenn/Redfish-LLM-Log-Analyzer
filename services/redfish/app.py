@@ -17,7 +17,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import random
 import threading
+import time
 from copy import deepcopy
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,15 @@ USERNAME = os.getenv("REDFISH_USERNAME", "simulator")
 PASSWORD = os.getenv("REDFISH_PASSWORD", "")
 REQUIRE_AUTH = os.getenv("REDFISH_REQUIRE_AUTH", "false").lower() in {"1", "true", "yes"}
 DEFAULT_PAGE_SIZE = max(1, int(os.getenv("REDFISH_PAGE_SIZE", "3")))
+PROFILE_NAME = os.getenv("REDFISH_SIMULATOR_PROFILE", "poweredge-r760").strip().lower()
+EVENT_INTERVAL_SECONDS = max(
+    0.1, float(os.getenv("REDFISH_EVENT_INTERVAL_SECONDS", "8"))
+)
+EVENT_JITTER_SECONDS = max(
+    0.0, float(os.getenv("REDFISH_EVENT_JITTER_SECONDS", "3"))
+)
+MAX_ENTRIES = max(10, int(os.getenv("REDFISH_MAX_ENTRIES", "500")))
+RANDOM_SEED = os.getenv("REDFISH_RANDOM_SEED", PROFILE_NAME)
 
 # ---------------------------------------------------------------------------
 # Redfish routes
@@ -46,6 +57,9 @@ SYSTEM_ENTRIES_PATH = f"{SYSTEM_LOG_PATH}/Entries"
 MANAGER_PATH = f"{SERVICE_ROOT_PATH}/Managers/BMC"
 MANAGER_LOG_PATH = f"{MANAGER_PATH}/LogServices/SEL"
 MANAGER_ENTRIES_PATH = f"{MANAGER_LOG_PATH}/Entries"
+CHASSIS_PATH = f"{SERVICE_ROOT_PATH}/Chassis/1"
+THERMAL_PATH = f"{CHASSIS_PATH}/Thermal"
+POWER_PATH = f"{CHASSIS_PATH}/Power"
 
 ENTRY_COLLECTION_PATHS = {SYSTEM_ENTRIES_PATH, MANAGER_ENTRIES_PATH}
 CLEAR_LOG_PATHS = {
@@ -57,6 +71,80 @@ CLEAR_LOG_PATHS = {
 # ---------------------------------------------------------------------------
 # Deterministic sample data
 # ---------------------------------------------------------------------------
+
+PROFILES = {
+    "poweredge-r760": {
+        "name": "Compute Node R760-01",
+        "manufacturer": "Dell Inc.",
+        "model": "PowerEdge R760",
+        "serial": "CNWS400R76001",
+        "manager": "iDRAC9",
+        "firmware": "7.10.30.00",
+        "uuid": "7f46084e-2b67-4c44-9457-000000000761",
+        "base_temp": 64,
+        "base_watts": 548,
+        "events": (
+            ("Warning", "Power supply redundancy lost", "Power Supply 2 lost input power; redundancy is degraded.", "PSU.1.0.RedundancyLost", "PowerSupply", "PSU2 AC_LOST"),
+            ("OK", "Power supply redundancy restored", "Power Supply 2 input power was restored; redundancy is normal.", "PSU.1.0.RedundancyRestored", "PowerSupply", "PSU2 AC_RESTORED"),
+            ("Warning", "Correctable memory error", "A correctable memory error was detected on DIMM A7.", "Memory.1.0.CorrectableECC", "Memory", "MEM ECC_CORR DIMM=A7"),
+            ("Critical", "Drive failure", "Physical disk 0:1:5 changed to a failed state.", "Storage.1.16.DriveFailed", "DriveSlot", "PDR32 DISK=0:1:5 STATE=FAILED"),
+            ("Warning", "Temperature threshold crossed", "System board inlet temperature exceeded its upper warning threshold.", "Thermal.1.0.UpperWarning", "Temperature", "INLET_TEMP_HIGH"),
+            ("OK", "Temperature returned to normal", "System board inlet temperature returned to the normal range.", "Thermal.1.0.Normal", "Temperature", "INLET_TEMP_NORMAL"),
+            ("Warning", "Network link lost", "Integrated NIC 1 port 2 link is down.", "NetworkDevice.1.0.LinkDown", "Network", "LOM1_PORT2 LINK_DOWN"),
+            ("OK", "Lifecycle job completed", "The scheduled inventory collection completed successfully.", "Job.1.0.Completed", "ManagementSubsystem", "LC JOB=INVENTORY STATUS=COMPLETED"),
+        ),
+    },
+    "proliant-dl380": {
+        "name": "Virtualization Host DL380-02",
+        "manufacturer": "HPE",
+        "model": "ProLiant DL380 Gen11",
+        "serial": "2M274900DL3802",
+        "manager": "HPE iLO 6",
+        "firmware": "1.68",
+        "uuid": "7f46084e-2b67-4c44-9457-000000003802",
+        "base_temp": 59,
+        "base_watts": 472,
+        "events": (
+            ("Warning", "Fan speed increased", "Fan 4 speed increased to maintain adequate system cooling.", "iLO.2.15.FanSpeedHigh", "Fan", "FAN 4 SPEED=78%"),
+            ("Critical", "Fan failure", "Fan 6 is not providing sufficient cooling.", "iLO.2.15.FanFailed", "Fan", "FAN 6 STATUS=FAILED"),
+            ("OK", "Fan recovered", "Fan 6 is operating normally after replacement or reseat.", "iLO.2.15.FanRecovered", "Fan", "FAN 6 STATUS=OK"),
+            ("Warning", "Smart Array predictive failure", "Drive 3 in Box 1 on Smart Array P816i-a reports predictive failure.", "SmartStorage.2.0.PredictiveFailure", "DriveSlot", "SSA BAY=3 PREDICTIVE_FAILURE"),
+            ("Warning", "Uncorrectable PCIe error", "A PCIe link error was detected in slot 2 and the link was retrained.", "iLO.2.15.PcieLinkRetrained", "Other", "PCIE SLOT=2 LINK_RETRAIN"),
+            ("OK", "Automatic server recovery", "Automatic Server Recovery watchdog is armed and operating normally.", "iLO.2.15.ASROk", "Watchdog", "ASR STATUS=ARMED"),
+            ("Warning", "Power meter threshold", "The current power consumption exceeded the configured warning threshold.", "iLO.2.15.PowerThreshold", "Power", "POWER ABOVE_THRESHOLD"),
+            ("OK", "Firmware inventory updated", "The firmware inventory was refreshed successfully.", "iLO.2.15.InventoryComplete", "ManagementSubsystem", "FW_INVENTORY COMPLETE"),
+        ),
+    },
+    "thinksystem-sr650": {
+        "name": "Database Node SR650-03",
+        "manufacturer": "Lenovo",
+        "model": "ThinkSystem SR650 V3",
+        "serial": "J301SR650003",
+        "manager": "Lenovo XClarity Controller 2",
+        "firmware": "3.20",
+        "uuid": "7f46084e-2b67-4c44-9457-000000006503",
+        "base_temp": 67,
+        "base_watts": 621,
+        "events": (
+            ("Warning", "CPU temperature warning", "Processor 2 temperature crossed the upper non-critical threshold.", "XCC.2.0.CpuTempHigh", "Temperature", "CPU2 TEMP=88C THRESHOLD=85C"),
+            ("Critical", "CPU temperature critical", "Processor 2 temperature crossed the upper critical threshold.", "XCC.2.0.CpuTempCritical", "Temperature", "CPU2 TEMP=94C THRESHOLD=92C"),
+            ("OK", "CPU temperature normal", "Processor 2 temperature returned to the normal range.", "XCC.2.0.CpuTempNormal", "Temperature", "CPU2 TEMP=70C"),
+            ("Warning", "RAID array degraded", "Virtual disk 0 is degraded because drive bay 7 is unavailable.", "XCC.2.0.ArrayDegraded", "DriveSlot", "RAID VD=0 DEGRADED BAY=7"),
+            ("OK", "RAID rebuild progress", "Virtual disk 0 rebuild reached 75 percent.", "XCC.2.0.RebuildProgress", "DriveSlot", "RAID VD=0 REBUILD=75%"),
+            ("Warning", "Memory patrol scrub", "Patrol scrub corrected repeated errors on DIMM 14.", "XCC.2.0.MemoryPatrolScrub", "Memory", "DIMM=14 PATROL_SCRUB CORRECTED"),
+            ("Warning", "BMC login failure", "A remote management login attempt failed for user svc-monitor.", "Security.1.0.LoginFailure", "Security", "LOGIN_FAILED USER=svc-monitor"),
+            ("OK", "NTP synchronized", "The management controller clock synchronized with its configured NTP server.", "XCC.2.0.NtpSynchronized", "ManagementSubsystem", "NTP SYNC OK"),
+        ),
+    },
+}
+
+if PROFILE_NAME not in PROFILES:
+    raise ValueError(
+        f"unknown REDFISH_SIMULATOR_PROFILE {PROFILE_NAME!r}; "
+        f"choose one of {', '.join(sorted(PROFILES))}"
+    )
+
+PROFILE = PROFILES[PROFILE_NAME]
 
 
 SEED_ENTRIES = [
@@ -147,6 +235,16 @@ SEED_ENTRIES = [
 
 ENTRY_LOCK = threading.RLock()
 ENTRIES = deepcopy(SEED_ENTRIES)
+NEXT_ENTRY_ID = len(SEED_ENTRIES) + 1
+GENERATOR_STARTED_AT = time.time()
+GENERATED_COUNT = 0
+TELEMETRY_LOCK = threading.RLock()
+TELEMETRY = {
+    "temperature": PROFILE["base_temp"],
+    "watts": PROFILE["base_watts"],
+    "fan_rpm": 7200,
+    "volts": 230.0,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -194,15 +292,19 @@ def clear_entries() -> None:
 
 
 def reset_entries() -> int:
+    global NEXT_ENTRY_ID
     with ENTRY_LOCK:
         ENTRIES[:] = deepcopy(SEED_ENTRIES)
+        NEXT_ENTRY_ID = len(SEED_ENTRIES) + 1
         return len(ENTRIES)
 
 
 def inject_entry(values: dict) -> dict:
     """Create one event using caller values plus useful simulator defaults."""
+    global NEXT_ENTRY_ID
     with ENTRY_LOCK:
-        next_id = str(max((int(entry["Id"]) for entry in ENTRIES), default=0) + 1)
+        next_id = str(NEXT_ENTRY_ID)
+        NEXT_ENTRY_ID += 1
         entry = {
             "Id": next_id,
             "Name": values.get("Name", "Injected test event"),
@@ -220,7 +322,71 @@ def inject_entry(values: dict) -> dict:
             ),
         }
         ENTRIES.append(entry)
+        if len(ENTRIES) > MAX_ENTRIES:
+            del ENTRIES[: len(ENTRIES) - MAX_ENTRIES]
         return deepcopy(entry)
+
+
+def generate_event(rng: random.Random | None = None) -> dict:
+    """Append one profile-specific event and update related live telemetry."""
+    global GENERATED_COUNT
+    rng = rng or random.Random()
+    severity, name, message, message_id, sensor_type, raw = rng.choice(
+        PROFILE["events"]
+    )
+    component = rng.randint(1, 8)
+    source_address = f"10.42.{rng.randint(1, 20)}.{rng.randint(10, 240)}"
+    entry = inject_entry(
+        {
+            "Name": name,
+            "Severity": severity,
+            "Message": message,
+            "MessageId": message_id,
+            "MessageArgs": [str(component)],
+            "EntryCode": "Deassert" if severity == "OK" else "Assert",
+            "SensorType": sensor_type,
+            "Raw": f"{raw} SRC={source_address}",
+            "Oem": {
+                "Simulator": {
+                    "Raw": f"{raw} SRC={source_address}",
+                    "Profile": PROFILE_NAME,
+                    "Sequence": GENERATED_COUNT + 1,
+                }
+            },
+        }
+    )
+    with TELEMETRY_LOCK:
+        temperature_delta = 0
+        watts_delta = rng.randint(-16, 22)
+        if sensor_type == "Temperature":
+            temperature_delta = 14 if severity == "Critical" else 8 if severity == "Warning" else -9
+        TELEMETRY["temperature"] = max(
+            30, min(98, PROFILE["base_temp"] + temperature_delta + rng.randint(-3, 3))
+        )
+        TELEMETRY["watts"] = max(
+            180, min(1100, PROFILE["base_watts"] + watts_delta)
+        )
+        TELEMETRY["fan_rpm"] = max(
+            3200, min(16000, 7200 + temperature_delta * 250 + rng.randint(-500, 500))
+        )
+        TELEMETRY["volts"] = round(230 + rng.uniform(-2.2, 2.2), 1)
+    GENERATED_COUNT += 1
+    return entry
+
+
+def event_generator(stop_event: threading.Event | None = None) -> None:
+    """Continuously produce events until the process (or a test) stops."""
+    rng = random.Random(RANDOM_SEED)
+    stop_event = stop_event or threading.Event()
+    while not stop_event.wait(
+        max(0.1, EVENT_INTERVAL_SECONDS + rng.uniform(-EVENT_JITTER_SECONDS, EVENT_JITTER_SECONDS))
+    ):
+        event = generate_event(rng)
+        print(
+            f"[{PROFILE_NAME}] generated event {event['Id']}: "
+            f"{event['Severity']} - {event['Message']}",
+            flush=True,
+        )
 
 
 def collection_member(odata_id: str) -> dict:
@@ -336,6 +502,10 @@ class RedfishHandler(BaseHTTPRequestHandler):
             MANAGER_PATH: self._get_manager,
             f"{MANAGER_PATH}/LogServices": self._get_manager_log_services,
             MANAGER_LOG_PATH: self._get_manager_log,
+            f"{SERVICE_ROOT_PATH}/Chassis": self._get_chassis_collection,
+            CHASSIS_PATH: self._get_chassis,
+            THERMAL_PATH: self._get_thermal,
+            POWER_PATH: self._get_power,
         }
         handler = static_routes.get(path)
         if handler:
@@ -365,7 +535,18 @@ class RedfishHandler(BaseHTTPRequestHandler):
     def _get_health(self, _path: str) -> None:
         with ENTRY_LOCK:
             count = len(ENTRIES)
-        self._send(200, {"status": "ok", "entries": count})
+        self._send(
+            200,
+            {
+                "status": "ok",
+                "profile": PROFILE_NAME,
+                "device": PROFILE["name"],
+                "entries": count,
+                "generated": GENERATED_COUNT,
+                "uptime_seconds": int(time.time() - GENERATOR_STARTED_AT),
+                "event_interval_seconds": EVENT_INTERVAL_SECONDS,
+            },
+        )
 
     def _get_service_root(self, path: str) -> None:
         self._send(
@@ -376,9 +557,10 @@ class RedfishHandler(BaseHTTPRequestHandler):
                 Id="RootService",
                 Name="Simulated Redfish Service",
                 RedfishVersion="1.18.0",
-                UUID="7f46084e-2b67-4c44-9457-000000000001",
+                UUID=PROFILE["uuid"],
                 Systems=collection_member(f"{SERVICE_ROOT_PATH}/Systems"),
                 Managers=collection_member(f"{SERVICE_ROOT_PATH}/Managers"),
+                Chassis=collection_member(f"{SERVICE_ROOT_PATH}/Chassis"),
             ),
         )
 
@@ -401,10 +583,10 @@ class RedfishHandler(BaseHTTPRequestHandler):
                 path,
                 "#ComputerSystem.v1_23_0.ComputerSystem",
                 Id="1",
-                Name="Simulated Server",
-                Manufacturer="Example Hardware",
-                Model="Parser Test Node",
-                SerialNumber="SIM-0001",
+                Name=PROFILE["name"],
+                Manufacturer=PROFILE["manufacturer"],
+                Model=PROFILE["model"],
+                SerialNumber=PROFILE["serial"],
                 PowerState="On",
                 Status={"State": "Enabled", "Health": "Warning"},
                 LogServices=collection_member(f"{path}/LogServices"),
@@ -449,9 +631,9 @@ class RedfishHandler(BaseHTTPRequestHandler):
                 path,
                 "#Manager.v1_18_0.Manager",
                 Id="BMC",
-                Name="Simulated BMC",
+                Name=PROFILE["manager"],
                 ManagerType="BMC",
-                FirmwareVersion="0.0.simulated",
+                FirmwareVersion=PROFILE["firmware"],
                 Status={"State": "Enabled", "Health": "OK"},
                 LogServices=collection_member(f"{path}/LogServices"),
             ),
@@ -473,6 +655,111 @@ class RedfishHandler(BaseHTTPRequestHandler):
                 "SEL",
                 "BMC System Event Log",
                 "Manager view of the simulated event log",
+            ),
+        )
+
+    def _get_chassis_collection(self, path: str) -> None:
+        self._send(
+            200,
+            resource(
+                path,
+                "#ChassisCollection.ChassisCollection",
+                Name="Chassis Collection",
+                **{"Members@odata.count": 1},
+                Members=[collection_member(CHASSIS_PATH)],
+            ),
+        )
+
+    def _get_chassis(self, path: str) -> None:
+        self._send(
+            200,
+            resource(
+                path,
+                "#Chassis.v1_25_0.Chassis",
+                Id="1",
+                Name=f"{PROFILE['model']} chassis",
+                ChassisType="RackMount",
+                Manufacturer=PROFILE["manufacturer"],
+                Model=PROFILE["model"],
+                SerialNumber=PROFILE["serial"],
+                Status={"State": "Enabled", "Health": "OK"},
+                Thermal=collection_member(THERMAL_PATH),
+                Power=collection_member(POWER_PATH),
+            ),
+        )
+
+    def _get_thermal(self, path: str) -> None:
+        with TELEMETRY_LOCK:
+            temperature = TELEMETRY["temperature"]
+            fan_rpm = TELEMETRY["fan_rpm"]
+        health = "Critical" if temperature >= 92 else "Warning" if temperature >= 82 else "OK"
+        self._send(
+            200,
+            resource(
+                path,
+                "#Thermal.v1_7_3.Thermal",
+                Id="Thermal",
+                Name="Thermal",
+                Status={"State": "Enabled", "Health": health},
+                Temperatures=[
+                    {
+                        "MemberId": "CPU2",
+                        "Name": "CPU 2 Temperature",
+                        "ReadingCelsius": temperature,
+                        "UpperThresholdNonCritical": 82,
+                        "UpperThresholdCritical": 92,
+                        "Status": {"State": "Enabled", "Health": health},
+                    }
+                ],
+                Fans=[
+                    {
+                        "MemberId": "Fan4",
+                        "Name": "System Fan 4",
+                        "Reading": fan_rpm,
+                        "ReadingUnits": "RPM",
+                        "Status": {"State": "Enabled", "Health": "OK"},
+                    }
+                ],
+            ),
+        )
+
+    def _get_power(self, path: str) -> None:
+        with TELEMETRY_LOCK:
+            watts = TELEMETRY["watts"]
+            volts = TELEMETRY["volts"]
+        health = "Warning" if watts >= 900 else "OK"
+        self._send(
+            200,
+            resource(
+                path,
+                "#Power.v1_6_3.Power",
+                Id="Power",
+                Name="Power",
+                Status={"State": "Enabled", "Health": health},
+                PowerControl=[
+                    {
+                        "MemberId": "0",
+                        "Name": "System Power Control",
+                        "PowerConsumedWatts": watts,
+                        "PowerCapacityWatts": 1400,
+                        "PowerMetrics": {
+                            "MinConsumedWatts": max(0, watts - 85),
+                            "MaxConsumedWatts": watts + 110,
+                            "AverageConsumedWatts": watts - 20,
+                        },
+                        "Status": {"State": "Enabled", "Health": health},
+                    }
+                ],
+                Voltages=[
+                    {
+                        "MemberId": "PSU1Input",
+                        "Name": "Power Supply 1 Input Voltage",
+                        "ReadingVolts": volts,
+                        "LowerThresholdNonCritical": 207,
+                        "UpperThresholdNonCritical": 253,
+                        "Status": {"State": "Enabled", "Health": "OK"},
+                    }
+                ],
             ),
         )
 
@@ -552,8 +839,18 @@ class RedfishHandler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 
 def run() -> None:
-    print(f"Redfish log simulator listening on http://{HOST}:{PORT}", flush=True)
+    print(
+        f"Redfish {PROFILE_NAME} simulator ({PROFILE['name']}) listening "
+        f"on http://{HOST}:{PORT}",
+        flush=True,
+    )
     print(f"Authentication {'required' if REQUIRE_AUTH else 'disabled'}", flush=True)
+    print(
+        f"Generating a new event every {EVENT_INTERVAL_SECONDS}s "
+        f"(+/- {EVENT_JITTER_SECONDS}s), retaining {MAX_ENTRIES}",
+        flush=True,
+    )
+    threading.Thread(target=event_generator, name="event-generator", daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), RedfishHandler).serve_forever()
 
 

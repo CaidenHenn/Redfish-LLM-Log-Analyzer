@@ -2,11 +2,13 @@
   "devices": [
     {
       "type": "redfish",
-      "id": "example-redfish-device",
-      "name": "Example Redfish Device",
-      "service_root_url": "https://redfish.example.com/redfish/v1",
+      "id": "compute-r760-01",
+      "name": "Compute Node R760-01",
+      "manufacturer": "Dell Inc.",
+      "model": "PowerEdge R760",
+      "service_root_url": "http://redfish-poweredge:8000/redfish/v1",
       "log_sources": [
-        "/redfish/v1/Systems/SYSTEM_ID/LogServices/EventLog/Entries"
+        "/redfish/v1/Systems/1/LogServices/EventLog/Entries"
       ],
       "telemetry_sources": [
         {
@@ -18,11 +20,60 @@
           "path": "/redfish/v1/Chassis/1/Power"
         }
       ],
-      "username_env": "EXTERNAL_REDFISH_USERNAME",
-      "password_env": "EXTERNAL_REDFISH_PASSWORD",
-      "verify_tls": true,
-      "history_mode": "since",
-      "history_since": "2009-11-02"
+      "username_env": "SIMULATOR_REDFISH_USERNAME",
+      "password_env": "SIMULATOR_REDFISH_PASSWORD",
+      "verify_tls": false,
+      "history_mode": "all"
+    },
+    {
+      "type": "redfish",
+      "id": "virtualization-dl380-02",
+      "name": "Virtualization Host DL380-02",
+      "manufacturer": "HPE",
+      "model": "ProLiant DL380 Gen11",
+      "service_root_url": "http://redfish-proliant:8000/redfish/v1",
+      "log_sources": [
+        "/redfish/v1/Managers/BMC/LogServices/SEL/Entries"
+      ],
+      "telemetry_sources": [
+        {
+          "type": "thermal",
+          "path": "/redfish/v1/Chassis/1/Thermal"
+        },
+        {
+          "type": "power",
+          "path": "/redfish/v1/Chassis/1/Power"
+        }
+      ],
+      "username_env": "SIMULATOR_REDFISH_USERNAME",
+      "password_env": "SIMULATOR_REDFISH_PASSWORD",
+      "verify_tls": false,
+      "history_mode": "all"
+    },
+    {
+      "type": "redfish",
+      "id": "database-sr650-03",
+      "name": "Database Node SR650-03",
+      "manufacturer": "Lenovo",
+      "model": "ThinkSystem SR650 V3",
+      "service_root_url": "http://redfish-thinksystem:8000/redfish/v1",
+      "log_sources": [
+        "/redfish/v1/Systems/1/LogServices/EventLog/Entries"
+      ],
+      "telemetry_sources": [
+        {
+          "type": "thermal",
+          "path": "/redfish/v1/Chassis/1/Thermal"
+        },
+        {
+          "type": "power",
+          "path": "/redfish/v1/Chassis/1/Power"
+        }
+      ],
+      "username_env": "SIMULATOR_REDFISH_USERNAME",
+      "password_env": "SIMULATOR_REDFISH_PASSWORD",
+      "verify_tls": false,
+      "history_mode": "all"
     }
   ]
 }

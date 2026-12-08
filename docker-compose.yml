@@ -1,16 +1,56 @@
 services:
-  redfish-mock:
+  redfish-poweredge:
     build:
       context: .
       dockerfile: docker/Dockerfile.redfish
-    container_name: redfish-mock
+    container_name: redfish-poweredge-r760
     environment:
       REDFISH_USERNAME: ${SIMULATOR_REDFISH_USERNAME:-simulator}
       REDFISH_PASSWORD: ${SIMULATOR_REDFISH_PASSWORD:-}
       REDFISH_REQUIRE_AUTH: "false"
       REDFISH_PAGE_SIZE: "3"
+      REDFISH_SIMULATOR_PROFILE: poweredge-r760
+      REDFISH_EVENT_INTERVAL_SECONDS: ${SIMULATOR_EVENT_INTERVAL_SECONDS:-8}
+      REDFISH_EVENT_JITTER_SECONDS: ${SIMULATOR_EVENT_JITTER_SECONDS:-3}
+      REDFISH_MAX_ENTRIES: ${SIMULATOR_MAX_ENTRIES:-500}
     ports:
       - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  redfish-proliant:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.redfish
+    container_name: redfish-proliant-dl380
+    environment:
+      REDFISH_USERNAME: ${SIMULATOR_REDFISH_USERNAME:-simulator}
+      REDFISH_PASSWORD: ${SIMULATOR_REDFISH_PASSWORD:-}
+      REDFISH_REQUIRE_AUTH: "false"
+      REDFISH_PAGE_SIZE: "3"
+      REDFISH_SIMULATOR_PROFILE: proliant-dl380
+      REDFISH_EVENT_INTERVAL_SECONDS: ${SIMULATOR_EVENT_INTERVAL_SECONDS:-8}
+      REDFISH_EVENT_JITTER_SECONDS: ${SIMULATOR_EVENT_JITTER_SECONDS:-3}
+      REDFISH_MAX_ENTRIES: ${SIMULATOR_MAX_ENTRIES:-500}
+    ports:
+      - "127.0.0.1:8001:8000"
+    restart: unless-stopped
+
+  redfish-thinksystem:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.redfish
+    container_name: redfish-thinksystem-sr650
+    environment:
+      REDFISH_USERNAME: ${SIMULATOR_REDFISH_USERNAME:-simulator}
+      REDFISH_PASSWORD: ${SIMULATOR_REDFISH_PASSWORD:-}
+      REDFISH_REQUIRE_AUTH: "false"
+      REDFISH_PAGE_SIZE: "3"
+      REDFISH_SIMULATOR_PROFILE: thinksystem-sr650
+      REDFISH_EVENT_INTERVAL_SECONDS: ${SIMULATOR_EVENT_INTERVAL_SECONDS:-8}
+      REDFISH_EVENT_JITTER_SECONDS: ${SIMULATOR_EVENT_JITTER_SECONDS:-3}
+      REDFISH_MAX_ENTRIES: ${SIMULATOR_MAX_ENTRIES:-500}
+    ports:
+      - "127.0.0.1:8002:8000"
     restart: unless-stopped
 
   mongodb:
@@ -122,6 +162,12 @@ services:
     depends_on:
       graylog-setup:
         condition: service_completed_successfully
+      redfish-poweredge:
+        condition: service_healthy
+      redfish-proliant:
+        condition: service_healthy
+      redfish-thinksystem:
+        condition: service_healthy
     restart: unless-stopped
 
   llm-manager:
