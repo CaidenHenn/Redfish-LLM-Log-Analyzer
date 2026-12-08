@@ -1,10 +1,19 @@
-# Redfish simulator, Graylog, and Ollama analysis
+<p align="center">
+  <img src="readme-images/LLMAnalyzer.gif" alt="LLM Analyzer processing Redfish events from ingestion through analysis" width="100%">
+</p>
+
+# Redfish LLM Log Analyzer
 
 This project runs three continuously changing Redfish device simulators, forwards new events to Graylog,
 detects patterns and anomalies in a standalone scoring module, and writes explanations from the
-Ollama service running on the host computer back to Graylog. The Python
-Most Python services use only the standard library; the LLM manager uses
+Ollama service running on the host computer back to Graylog. Most Python
+services use only the standard library; the LLM manager uses
 FastAPI and Uvicorn for its HTTP API.
+
+It demonstrates an end-to-end observability and AI engineering workflow:
+multi-device data ingestion, durable event processing, deterministic anomaly
+detection, cost-aware model routing, local LLM inference, and an operator-focused
+React dashboard—all packaged as a reproducible Docker Compose environment.
 
 ```text
 3 x services/redfish/app.py or real BMCs (Redfish)
@@ -27,6 +36,30 @@ allowlisted for each device. Telemetry is sampled every 60 seconds. All samples
 are stored as `pipeline:redfish_telemetry`; health and threshold breaches are
 additionally emitted into `pipeline:redfish_raw` for deterministic scoring and
 possible LLM review. No runtime service discovery is performed.
+
+## Product tour
+
+### Actionable LLM-assisted analysis
+
+Critical and anomalous events are presented with confidence, anomaly score,
+supporting context, likely cause, and concrete remediation steps.
+
+![Analysis dashboard showing a critical fan event with likely cause and suggested actions](readme-images/analysis.png)
+
+### Multi-device source management
+
+The dashboard manages Redfish devices, collection paths, telemetry resources,
+credentials, TLS settings, history policy, connection tests, and ingestion state.
+
+![Source management dashboard configured with three Redfish simulators](readme-images/sources.png)
+
+### Configurable decision routing
+
+Operators can tune deterministic screening rules, context windows, repetition
+thresholds, sensor-group bursts, and shared-device queue optimization without
+changing application code.
+
+![Configuration dashboard for deterministic routing and model queue optimization](readme-images/configuration.png)
 
 ## Start the stack
 
